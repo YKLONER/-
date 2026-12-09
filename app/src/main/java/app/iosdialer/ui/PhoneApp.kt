@@ -76,6 +76,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -206,6 +207,19 @@ private fun PhoneAppContent(vm: PhoneViewModel, showIntro: Boolean, onIntroDone:
     var pendingDelete by remember { mutableStateOf<Long?>(null) }
     val showMore = remember { mutableStateOf(false) }
 
+    // 最近通话分段筛选：0=所有，1=未接来电。仅作用于最近页，不影响联系人页。
+    var recentsFilter by remember { mutableIntStateOf(0) }
+    val filteredRecents = remember(recents, recentsFilter) {
+        if (recentsFilter == 0) recents else {
+            recents.filter { item ->
+                when (item) {
+                    is RecentsItem.Header -> true
+                    is RecentsItem.Entry -> item.record.isMissed
+                }
+            }
+        }
+    }
+
     val tabs = remember { Tab.values().toList() }
     // 五个页面用 HorizontalPager 承载：左右滑动即可切换底部选中的标签。
     // 不在这里读 currentPageOffsetFraction，避免滑动时每帧重组整棵页面树（120Hz 掉帧）。
@@ -281,7 +295,7 @@ private fun PhoneAppContent(vm: PhoneViewModel, showIntro: Boolean, onIntroDone:
                         Box(Modifier.fillMaxSize().background(cleanBg)) {
                             when (tabs[page]) {
                                 Tab.Recents -> RecentsPage(
-                                    vm, recents, editing, pendingDelete,
+                                    vm, filteredRecents, editing, pendingDelete,
                                     onCall = { PhoneViewModel.call(context, it) },
                                     onOpenDetail = { vm.detailEntry.value = it },
                                     onMinus = { pendingDelete = if (pendingDelete == it) null else it },
@@ -343,7 +357,7 @@ private fun PhoneAppContent(vm: PhoneViewModel, showIntro: Boolean, onIntroDone:
                 Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                     when (tab) {
                         Tab.Recents -> TitleRow(
-                            title = "最近通话",
+                            title = "最近",
                             leading = if (editing) ({ TextButton("清除", IosRed) { pendingClear = true } }) else null,
                             trailing = if (editing) {
                                 ({ TextButton("完成") { vm.editing.value = false; pendingDelete = null } })
@@ -361,6 +375,17 @@ private fun PhoneAppContent(vm: PhoneViewModel, showIntro: Boolean, onIntroDone:
                         Tab.Search -> TitleRow("搜索")
                         Tab.Settings -> TitleRow("设置")
                         Tab.Keypad -> Spacer(Modifier.height(8.dp))
+                    }
+                    // 最近通话页专属：玻璃分段筛选（与 dock 同材质），仅此页显示。
+                    if (tab == Tab.Recents && !editing) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                            GlassSegmented(
+                                labels = listOf("所有", "未接来电"),
+                                selected = recentsFilter,
+                                onSelect = { recentsFilter = it },
+                                modifier = Modifier.width(200.dp),
+                            )
+                        }
                     }
                     if (tab == Tab.Contacts) {
                         GlassSearchBar(query, "搜索", { vm.searchQuery.value = it }, { vm.searchQuery.value = "" })
