@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <!--
+      悬浮窗权限：Android 10+ 起后台启动 Activity 受限，来电界面作为兜底用 WindowManager 直接挂载。
+      Android 14 上该权限仍需用户在“特殊应用权限”里手动授予（不可运行时弹窗申请），
+      未授予时本应用只走全屏 Activity 路径。
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -25,7 +33,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 默认电话应用角色要求能处理 tel: 拨号请求 -->
+            <!-- 默认电话应用角色（RoleManager.ROLE_DIALER）的资格检查要求：
+                 一个仅含 ACTION_DIAL + DEFAULT、且不带 <data> 的 activity intent-filter。
+                 系统 PermissionController 用「action 集合精确相等 + 无 data」匹配，
+                 所以这条必须独立存在，不能和下面带 tel: 的合并。缺它会导致设置里
+                 「默认应用 → 电话」选不到本应用 / 点了没反应。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- 处理 tel: 拨号请求 -->
             <intent-filter>
                 <action android:name="android.intent.action.DIAL" />
                 <category android:name="android.intent.category.DEFAULT" />

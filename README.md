@@ -10,30 +10,43 @@
 ## 1. 包里有什么
 
 ```
-ios27-dialer/
+glasmio-dialer/
 ├── README.md                  本文件
-├── app/                       Android Studio 工程（Gradle Kotlin DSL）
-│   └── src/main/java/app/iosdialer/
-│       ├── MainActivity.kt            入口、权限请求、默认电话角色、tel: 预填
-│       ├── PhoneViewModel.kt          三个页面的状态与数据流
-│       ├── data/CallLogRepository.kt  系统通话记录（读 / 删 / 清空）
-│       ├── data/ContactsRepository.kt 系统联系人（读取、按号码反查）
-│       ├── data/PhoneRegion.kt        号码归属地 / 运营商（libphonenumber 离线数据）
-│       ├── calls/DialerInCallService.kt  系统 Telecom 绑定的 InCallService
-│       ├── calls/InCallController.kt     通话界面共享状态
-│       ├── calls/InCallActivity.kt      来电 / 通话中界面
-│       └── ui/                         Liquid Glass 界面（键盘、最近通话、通讯录、标签栏、图标）
-└── （APK 未随包附带：调试版约 154 MB 超过单文件传输上限，请按第 3 节编译）
+├── RESTORE.md                 备份与还原说明
+├── settings.gradle.kts        :app + 6 个 :glasmio-* 模块（相对路径引用 glasmio/）
+├── app/
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── java/app/iosdialer/
+│       │   ├── MainActivity.kt            入口、权限请求、默认电话角色、tel: 预填
+│       │   ├── DialerApp.kt               应用级状态
+│       │   ├── PhoneViewModel.kt          页面状态与数据流
+│       │   ├── CrashFallbackActivity.kt   崩溃兜底页
+│       │   ├── calls/                     InCallService / 来电界面 / 悬浮层
+│       │   ├── data/                      通话记录、联系人、号码归属地、拼音检索
+│       │   └── ui/                        页面与玻璃组件
+│       │       ├── PhoneAppSource.kt      主界面、标签栏、dock 收展
+│       │       ├── KeypadPageSource.kt    拨号键盘页
+│       │       ├── RecentsPageSource.kt   最近通话页
+│       │       ├── PagesSource.kt / ContactParts.kt   通讯录页
+│       │       ├── DetailPartSource.kt    号码详情页
+│       │       └── PageKit / MiniGlass / GlassSegmented / PageTitle / Symbols
+│       ├── jniLibs/arm64-v8a/             玻璃渲染预编译库 libglasmio_liquid_menu_sdf.so
+│       └── res/                           壁纸、图标、配色、主题
+└── glasmio/                   Glasmio 0.1.6 六个库模块源码
+    ├── glasmio-core/  glasmio-glass/  glasmio-icons/
+    └── glasmio-preference/  glasmio-scaffold/  glasmio-ui/
 ```
 
 ## 2. 如何打开
 
 1. 安装 **Android Studio（Koala 2024.3 或更新）**，在 SDK Manager 中勾选 **Android SDK Platform 37.1** 与 **Android SDK Build-Tools 36.0.0**。
 2. 安装 **JDK 21**（Android Studio 自带的 JBR 也可以，版本需 ≥ 21）。
-3. `File → Open`，选择 `ios27-dialer` 目录（即包含 `settings.gradle.kts` 的那一层）。
+3. `File → Open`，选择包含 `settings.gradle.kts` 的那一层目录（仓库根）。
 4. 等待 Gradle Sync 完成。首次同步会从 Google Maven 和 Maven Central 下载依赖，需要能访问这两个仓库。
 
-工程不需要 NDK：Glasmio 的渲染核心是预编译好的 `.so`，随 AAR 一起分发。
+工程不需要 NDK：Glasmio 的玻璃渲染核心是预编译好的 `.so`，直接放在 `app/src/main/jniLibs/arm64-v8a/`；
+以源码引入的 Glasmio 模块不再触发 CMake 构建。
 
 ## 3. 如何编译
 
@@ -43,14 +56,14 @@ ios27-dialer/
 命令行：
 
 ```bash
-cd ios27-dialer
+cd 仓库根目录
 ./gradlew :app:assembleDebug        # 需要 services.gradle.org 可访问（Gradle 9.9.3）
 ```
 
 如果 `services.gradle.org` 无法访问，可以用本地 Gradle 9.9.3 代替：
 `gradle :app:assembleDebug`。
 
-> 版本固定：AGP 9.5.3、Kotlin / Compose Compiler 2.4.21、Compose BOM 2026.09.00、Glasmio 0.1.6。
+> 版本固定：AGP 9.5.3、Kotlin / Compose Compiler 2.4.21、Compose BOM 2026.09.00、Glasmio 0.1.6（**源码引入**，见 `glasmio/`）。
 > AGP 9 自带 Kotlin 编译，因此工程里 **没有** `org.jetbrains.kotlin.android` 插件，只保留了 Compose 编译器插件，请不要手动再加回去。
 
 发布版（`assembleRelease`）需要你自己在 `app/build.gradle.kts` 里配置签名；工程没有附带任何签名文件。
@@ -127,6 +140,6 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## 8. 第三方库与许可
 
-- **Glasmio** 0.1.6（`io.github.neoruaa.glasmio`）—— Apache-2.0，Liquid Glass 渲染与 iOS 风格控件
+- **Glasmio** 0.1.6 —— Apache-2.0，Liquid Glass 渲染与 iOS 风格控件（本仓库以源码形式放在 `glasmio/`，许可证见 `glasmio/LICENSE`）
 - **libphonenumber** 9.0.45 + geocoder 3.45 + carrier 2.45 —— Apache-2.0，号码归属地与运营商离线数据
 - AndroidX / Jetpack Compose —— Apache-2.0

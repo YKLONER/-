@@ -98,8 +98,9 @@ class InCallActivity : ComponentActivity() {
 
 private val PosterGradient = listOf(Color(0xFF1C2B4B), Color(0xFF2E1A3E), Color(0xFF0B132B))
 
+/** 来电/通话界面：Activity 与 WindowManager 悬浮窗共用这一份 UI。 */
 @Composable
-private fun InCallScreen(onClose: () -> Unit) {
+internal fun InCallScreen(onClose: () -> Unit) {
     val state by InCallController.state.collectAsStateWithLifecycle()
     val hasCall by InCallController.hasCall.collectAsStateWithLifecycle()
     LaunchedEffect(hasCall) { if (!hasCall) onClose() }

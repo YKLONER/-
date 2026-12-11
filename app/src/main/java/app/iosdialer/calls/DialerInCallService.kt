@@ -35,7 +35,10 @@ class DialerInCallService : InCallService() {
         call.unregisterCallback(callback)
         calls.remove(call)
         refresh()
-        if (calls.isEmpty()) InCallActivity.finishIfShown()
+        if (calls.isEmpty()) {
+            overlay?.dismissIfShowing()
+            InCallActivity.finishIfShown()
+        }
     }
 
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
@@ -51,6 +54,8 @@ class DialerInCallService : InCallService() {
     override fun onDestroy() {
         calls.forEach { it.unregisterCallback(callback) }
         calls.clear()
+        overlay?.dismissIfShowing()
+        overlay = null
         InCallController.publish(null)
         InCallController.detach(this)
         super.onDestroy()
@@ -77,11 +82,23 @@ class DialerInCallService : InCallService() {
         )
     }
 
+    /**
+     * 优先后台安全的 WindowManager 悬浮窗；没有悬浮窗权限或挂载失败时，
+     * 回退到全屏 Activity（前台/已授权场景下仍可用）。
+     */
     private fun launchScreen() {
+        if (overlay == null) {
+            overlay = InCallOverlay(this).also { o ->
+                InCallOverlayBridge.dismiss = { o.dismissIfShowing() }
+            }
+        }
+        if (overlay?.show() == true) return
         val intent = Intent(this, InCallActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         runCatching { startActivity(intent) }
     }
+
+    private var overlay: InCallOverlay? = null
 
     fun answer() {
         calls.firstOrNull { it.state == Call.STATE_RINGING || it.state == Call.STATE_SIMULATED_RINGING }

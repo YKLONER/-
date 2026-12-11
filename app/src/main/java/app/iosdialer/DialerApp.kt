@@ -20,6 +20,8 @@ class DialerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         installHandler()
+        // 供界面层的性能开关在组合外读取偏好；必须在任何 Compose 组合之前设置。
+        app.iosdialer.ui.appContextRef = this
     }
 
     private fun installHandler() {

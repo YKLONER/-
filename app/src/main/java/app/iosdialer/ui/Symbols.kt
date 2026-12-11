@@ -26,24 +26,30 @@ object SfSymbols : GlasmioIconResolver {
 
     private fun build(name: String): ImageVector? = when (name) {
         "phone.fill" -> fill("phone.fill") {
-            // 用户提供的 iOS 风格听筒 path（viewBox 1000x1100 等比缩放居中到 24x24）。
-            // 纤细圆润的经典 handset：左上细圆头沿弧线弯到右下宽头。
-            moveTo(5.80f, 1.50f)
-            curveTo(3.89f, 1.50f, 2.36f, 3.41f, 2.36f, 6.27f)
-            curveTo(2.36f, 9.14f, 3.89f, 12.00f, 5.80f, 14.48f)
-            curveTo(7.13f, 16.20f, 9.04f, 17.92f, 10.95f, 19.45f)
-            curveTo(12.86f, 20.97f, 14.77f, 22.50f, 17.25f, 22.50f)
-            curveTo(19.16f, 22.50f, 21.07f, 20.97f, 21.45f, 19.06f)
-            curveTo(21.64f, 18.11f, 21.07f, 17.15f, 20.11f, 16.58f)
-            curveTo(18.59f, 15.63f, 17.25f, 14.86f, 16.10f, 14.29f)
-            curveTo(15.34f, 13.91f, 14.96f, 14.29f, 14.39f, 15.05f)
-            curveTo(14.00f, 15.63f, 13.62f, 15.82f, 13.05f, 15.44f)
-            curveTo(11.90f, 14.48f, 10.76f, 13.34f, 9.61f, 11.81f)
-            curveTo(9.04f, 11.05f, 8.47f, 10.28f, 8.47f, 9.71f)
-            curveTo(8.47f, 9.14f, 8.85f, 8.95f, 9.23f, 8.56f)
-            curveTo(9.80f, 7.99f, 10.00f, 7.23f, 10.00f, 6.46f)
-            curveTo(10.00f, 5.70f, 9.61f, 4.94f, 9.04f, 4.17f)
-            curveTo(8.28f, 3.03f, 7.70f, 1.88f, 6.75f, 1.50f)
+            // 用户提供的新听筒图标（33x33 viewBox 等比缩放居中到 24x24）
+            moveTo(6.328f, 17.028f)
+            curveTo(9.882f, 20.583f, 14.319f, 23.382f, 17.975f, 23.382f)
+            curveTo(19.649f, 23.382f, 21.081f, 22.807f, 22.257f, 21.541f)
+            curveTo(22.909f, 20.851f, 23.395f, 19.956f, 23.395f, 19.1f)
+            curveTo(23.395f, 18.486f, 23.165f, 17.897f, 22.538f, 17.463f)
+            lineTo(18.639f, 14.714f)
+            curveTo(18.103f, 14.344f, 17.629f, 14.139f, 17.182f, 14.139f)
+            curveTo(16.607f, 14.139f, 16.07f, 14.446f, 15.481f, 15.021f)
+            lineTo(14.548f, 15.929f)
+            curveTo(14.407f, 16.07f, 14.241f, 16.121f, 14.063f, 16.121f)
+            curveTo(13.884f, 16.121f, 13.717f, 16.057f, 13.577f, 15.993f)
+            curveTo(12.823f, 15.596f, 11.441f, 14.51f, 10.151f, 13.206f)
+            curveTo(8.847f, 11.902f, 7.735f, 10.547f, 7.364f, 9.767f)
+            curveTo(7.3f, 9.626f, 7.236f, 9.46f, 7.236f, 9.307f)
+            curveTo(7.236f, 9.14f, 7.287f, 8.987f, 7.428f, 8.847f)
+            lineTo(8.335f, 7.888f)
+            curveTo(8.897f, 7.274f, 9.204f, 6.737f, 9.204f, 6.175f)
+            curveTo(9.204f, 5.714f, 9.013f, 5.241f, 8.629f, 4.705f)
+            lineTo(5.945f, 0.908f)
+            curveTo(5.497f, 0.281f, 4.871f, 0f, 4.18f, 0f)
+            curveTo(3.375f, 0f, 2.505f, 0.396f, 1.764f, 1.125f)
+            curveTo(0.537f, 2.314f, 0f, 3.784f, 0f, 5.408f)
+            curveTo(0f, 9.064f, 2.761f, 13.462f, 6.328f, 17.028f)
             close()
         }
         "phone.down.fill" -> fill("phone.down.fill") {

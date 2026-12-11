@@ -30,11 +30,22 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshPermissions() }
     private fun requestDialerRole() {
-        // 用最朴素的 startActivity（不用 ActivityResult launcher —— 系统默认拨号对话框
-        // 经 startActivityForResult 启动在部分 ROM 上会被立即取消，看起来像「点了没反应」）。
-        // 依次尝试：① 系统标准 ACTION_CHANGE_DEFAULT_DIALER；② RoleManager 请求角色；
-        // ③ 本应用详情页（用户可从「默认打开」进入设置）；④ 系统默认应用设置页。
-        var opened = runCatching {
+        // 关键：优先用 RoleManager.createRequestRoleIntent —— 这是 Android 10+ 唯一能真正弹出
+        // 「设为默认电话应用」对话框的入口。之前先试 ACTION_CHANGE_DEFAULT_DIALER，
+        // 隐式 Intent 在 ColorOS 上常被系统直接吞掉（startActivity 返回但什么都不弹），
+        // 代码却 return 了，所以表现为「点了没反应」。
+        val roleIntent = runCatching {
+            val rm = getSystemService(ROLE_SERVICE) as? android.app.role.RoleManager
+            if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER)) {
+                rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER)
+            } else null
+        }.getOrNull()
+        if (roleIntent != null) {
+            runCatching { startActivity(roleIntent); return }
+        }
+
+        // 次选：TelecomManager 的标准 action（带包名）。
+        val tmOpened = runCatching {
             val tm = getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
             if (tm != null) {
                 startActivity(
@@ -44,28 +55,21 @@ class MainActivity : ComponentActivity() {
                 true
             } else false
         }.getOrDefault(false)
-        if (opened) return
+        if (tmOpened) return
 
-        opened = runCatching {
-            val rm = getSystemService(ROLE_SERVICE) as? android.app.role.RoleManager
-            if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER)) {
-                startActivity(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER))
-                true
-            } else false
-        }.getOrDefault(false)
-        if (opened) return
-
-        // 兜底：打开本应用详情页，让用户从系统「默认应用 / 默认打开」里设置；并给出可见反馈。
-        val fallback = runCatching {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = android.net.Uri.parse("package:$packageName")
-            })
+        // 兜底：直接打开系统「默认应用 → 电话」设置页，用户手动选本应用。
+        val opened = runCatching {
+            startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             true
         }.getOrDefault(false)
-        if (!fallback) {
-            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        if (!opened) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.parse("package:$packageName")
+                })
+            }
         }
-        Toast.makeText(this, "请在系统设置中把本应用设为默认电话", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "请在系统设置 → 默认应用 → 电话 中选择本应用", Toast.LENGTH_LONG).show()
     }
 
     private val required = listOf(
@@ -113,8 +117,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        runCatching { requestHighRefreshRate() }
         refreshPermissions()
         vm.refreshDefaultDialer()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 窗口重新获得焦点时重新申请高刷（部分 ROM 会重置 preferredDisplayModeId / 帧率投票）
+        if (hasFocus) runCatching { requestHighRefreshRate() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // 离开前台时撤销固定帧率，别让别的应用被我们的投票带住。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { window.decorView.setRequestedFrameRate(0f) }
+        }
     }
 
     /** 其他应用的 tel: 拨号请求直接填进键盘。 */
@@ -133,8 +152,20 @@ class MainActivity : ComponentActivity() {
         vm.permissions.value = required.filter {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
         }.toSet()
-        if (vm.hasPermission(Manifest.permission.READ_CALL_LOG)) PhoneViewModel.markMissedAsRead(this)
+        // 标记未接来电为已读是一次 ContentResolver 写操作，绝不能放在 onResume 主线程，
+        // 否则每次回到前台（包括冷启动）都会阻塞界面。丢到后台线程，且只做一次。
+        if (vm.hasPermission(Manifest.permission.READ_CALL_LOG) && !missedMarkedOnce) {
+            missedMarkedOnce = true
+            // 延迟到首屏通话记录查询完成后再做，避免写操作触发 ContentObserver
+            // 立刻二次查询、和首屏抢 ContentProvider 锁造成「读得慢」。
+            Thread {
+                try { Thread.sleep(1500) } catch (_: InterruptedException) { return@Thread }
+                runCatching { PhoneViewModel.markMissedAsRead(applicationContext) }
+            }.start()
+        }
     }
+
+    private var missedMarkedOnce = false
 
     /**
      * 在同分辨率下选刷新率最高的 Display.Mode，通过 preferredDisplayModeId 让本窗口
@@ -146,13 +177,30 @@ class MainActivity : ComponentActivity() {
             val modes = d.supportedModes
             if (modes.isEmpty()) return@runCatching
             val current = d.mode
-            val best = modes.filter {
+            // 优先 120Hz：这一档在 ColorOS 上最稳，144Hz 往往只在游戏模式才会被真正提交。
+            // 没有 120 时退到同分辨率下的最高档。
+            val sameSize = modes.filter {
                 it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
-            }.maxByOrNull { it.refreshRate } ?: return@runCatching
-            if (best.refreshRate > current.refreshRate + 0.5f) {
-                val lp = window.attributes
-                lp.preferredDisplayModeId = best.modeId
-                window.attributes = lp
+            }
+            if (sameSize.isEmpty()) return@runCatching
+            val target = sameSize.filter { it.refreshRate >= 115f && it.refreshRate <= 125f }
+                .maxByOrNull { it.refreshRate }
+                ?: sameSize.maxByOrNull { it.refreshRate } ?: return@runCatching
+
+            val lp = window.attributes
+            lp.preferredDisplayModeId = target.modeId
+            // 部分厂商 ROM 不认 preferredDisplayModeId，preferredRefreshRate 作为兜底
+            lp.preferredRefreshRate = target.refreshRate
+            window.attributes = lp
+
+            // Android 11+ 的帧率投票接口：ColorOS / MIUI 等更认这个，
+            // 旧的 preferredDisplayModeId 只在窗口创建时生效，之后常被系统重置。
+            // 注意：这只是一个「申请」，系统只有在应用能持续在 8.3ms 内出帧时才真正切到 120Hz。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // View#setRequestedFrameRate 才是窗口层可用的帧率投票入口（Window 上没有这个 API）。
+                runCatching {
+                    window.decorView.setRequestedFrameRate(target.refreshRate.coerceAtMost(120f))
+                }
             }
         }
     }
